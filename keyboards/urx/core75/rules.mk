@@ -1,6 +1,3 @@
-# Disable header guard warning for library files we can't modify
-EXTRAFLAGS += -Wno-error=header-guard
-
 # MCU configuration
 MCU_FAMILY = ES32
 MCU_SERIES = FS026
@@ -10,6 +7,8 @@ BOOTLOADER = custom
 
 # linker script to use
 MCU_LDSCRIPT = FS026
+
+LTO_ENABLE = yes
 
 # startup code to use
 MCU_STARTUP = FS026
@@ -41,6 +40,7 @@ EXTRAINCDIRS += $(TOP_DIR)/lib/rdmctmzt_common
 SRC += rdmctmzt_common.c \
 	keyboard_common.c \
 	three_mode.c \
+	usb_hybrid_nkro.c \
 	user_battery.c \
 	user_eeprom.c \
 	user_emi.c \

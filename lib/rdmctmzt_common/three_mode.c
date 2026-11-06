@@ -15,6 +15,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "rdmctmzt_common.h"
+#include "usb_hybrid_nkro.h"
+
+static usb_hybrid_nkro_t usb_hybrid_nkro;
 
 uint16_t Usb_Suspend_Delay = 0;
 uint16_t Usb_Change_Mode_Delay = 0;
@@ -86,6 +89,14 @@ uint8_t es_keyboard_leds(void) {
 }
 
 void es_send_keyboard(report_keyboard_t *report) {
+    if (Keyboard_Info.Key_Mode == QMK_USB_MODE && es_qmk_driver) {
+        // release any overflow keys before returning to 6KRO
+        report_nkro_t empty = {0};
+        uint8_t changed = usb_hybrid_nkro_update(&usb_hybrid_nkro, &empty);
+        if (changed & USB_HYBRID_OVERFLOW_CHANGED) {
+            (*es_qmk_driver->send_nkro)(&usb_hybrid_nkro.overflow);
+        }
+    }
     switch (Keyboard_Info.Key_Mode) {
         case QMK_2P4G_MODE: User_bluetooth_send_keyboard((uint8_t *)report,sizeof(report_keyboard_t));  break;
         case QMK_BLE_MODE:  User_bluetooth_send_keyboard((uint8_t *)report,sizeof(report_keyboard_t));  break;
@@ -99,6 +110,16 @@ void es_send_keyboard(report_keyboard_t *report) {
 }
 
 void es_send_nkro(report_nkro_t *report) {
+    if (Keyboard_Info.Key_Mode == QMK_USB_MODE && es_qmk_driver) {
+        uint8_t changed = usb_hybrid_nkro_update(&usb_hybrid_nkro, report);
+        if (changed & USB_HYBRID_KEYBOARD_CHANGED) {
+            (*es_qmk_driver->send_keyboard)(&usb_hybrid_nkro.keyboard);
+        }
+        if (changed & USB_HYBRID_OVERFLOW_CHANGED) {
+            (*es_qmk_driver->send_nkro)(&usb_hybrid_nkro.overflow);
+        }
+        return;
+    }
     switch (Keyboard_Info.Key_Mode) {
         case QMK_2P4G_MODE: User_bluetooth_send_keyboard((uint8_t *)report,sizeof(report_nkro_t));  break;
         case QMK_BLE_MODE:  User_bluetooth_send_keyboard((uint8_t *)report,sizeof(report_nkro_t));  break;
@@ -219,6 +240,7 @@ void User_Usb_Init(void) {
 }
 
 void es_restart_usb_driver(void) {
+    memset(&usb_hybrid_nkro, 0, sizeof(usb_hybrid_nkro));
     md_rcu_enable_usb(RCU);
     ald_usb_device_components_init();
 	USB->TXIER = 0x7F;
@@ -229,6 +251,7 @@ void es_restart_usb_driver(void) {
 }
 
 void Usb_Disconnect(void) {
+    memset(&usb_hybrid_nkro, 0, sizeof(usb_hybrid_nkro));
     ald_usb_int_unregister();
     usb_lld_disconnect_bus(0);
 
